@@ -51,7 +51,7 @@ export function createInput(canvas, view) {
     else if (key === 'tab') {
       cycle += 1;
       event.preventDefault();
-    } else if (key === '1' || key === '2' || key === '3') keySelect = Number(key);
+    } else if (key === '1' || key === '2' || key === '3' || key === '4') keySelect = Number(key);
   });
 
   return {

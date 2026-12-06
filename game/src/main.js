@@ -146,6 +146,7 @@ function runGame() {
       announce('Playing.');
     }
     if (actions & ACTION_HINT && screen === SCREEN_PLAY) {
+      state.hintsUsed += 1;
       state.dialogue = { speaker: 'Keeper Marlow', text: hintFor(state) };
       audio.talk();
     }

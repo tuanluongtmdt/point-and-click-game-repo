@@ -5,11 +5,20 @@
 // from beside this file to /output and writes /output/dossier.json, the summary the
 // judge reads, with the vendored make.fun library.
 //
+// Revision 2 (2026-12-07, before the 20:00Z close): the lamp now needs its wick
+// trimmed — the wick shears wait in the oil cabinet behind the oil can, a fourth
+// inventory item and a fourth step in the chain (key, oil, shears, cloth, light).
+// Scoring prices hints: +5 a second of night left, +150 for winning with no hints
+// asked, −50 a hint. The HUD carries an objective line (the next thing the room is
+// waiting for), and the last minute of night ticks, one knock a second. The game
+// still loads offline with no new dependency; main.ts now also refuses to hand in
+// a game that reaches for the network (see the offline guard below).
+//
 // Serve it locally with `node serve.ts`, then open http://localhost:8080.
 // Outside the grader's container, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { closeSync, lstatSync, openSync, readdirSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +27,21 @@ import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTE
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+
+// ---- offline guard: the game must load with no network request ----
+// The page and its modules are the whole game a browser loads; if any of them
+// names an http(s) address, the entry is not the offline game it claims to be,
+// so refuse it here, before anything is copied, rather than handing it in.
+const EXTERNAL_URL = /https?:\/\/[^\s"'<>]+/;
+const srcDir = join(here, 'game', 'src');
+const gameSources = [join(here, 'game', 'index.html'), ...readdirSync(srcDir).filter((name) => name.endsWith('.js')).map((name) => join(srcDir, name))];
+for (const file of gameSources) {
+  const match = EXTERNAL_URL.exec(readFileSync(file, 'utf8'));
+  if (match) {
+    console.error(`main.ts: ${file} reaches for the network (${match[0]}): the game must load offline`);
+    process.exit(1);
+  }
+}
 
 mkdirSync(out, { recursive: true });
 cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });

@@ -5,7 +5,7 @@ export const FIELD = { width: 1280, height: 720 };
 
 // The dialogue bar sits above the inventory strip; the painted scene fills the rest.
 export const DIALOGUE = { x: 24, y: 566, width: 1232, height: 66 };
-export const INVENTORY = { x: 24, y: 644, width: 1232, height: 64, slots: 3, slot: 56, gap: 12 };
+export const INVENTORY = { x: 24, y: 644, width: 1232, height: 64, slots: 4, slot: 56, gap: 12 };
 
 // The simulation's fixed step, in seconds: 60 updates a second whatever the display's rate.
 export const STEP = 1 / 60;
@@ -36,6 +36,7 @@ export const ITEMS = {
   key: { name: 'Brass Key', key: '1', hint: 'It fits the lamp-room door, I would wager.' },
   oil: { name: 'Oil Can', key: '2', hint: 'Lamp oil, still half full. Smells of the sea.' },
   cloth: { name: 'Lens Cloth', key: '3', hint: 'Soft cotton, for polishing the great lens.' },
+  shears: { name: 'Wick Shears', key: '4', hint: 'For trimming a sooty wick, so the flame burns clean.' },
 };
 
 export const PALETTE = {

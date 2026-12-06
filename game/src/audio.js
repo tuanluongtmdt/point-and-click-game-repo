@@ -96,6 +96,10 @@ export function createAudio() {
     fail() {
       tone(180, 110, 0.25, 'sawtooth', 0.06);
     },
+    /** One quiet knock for the last minute: the clock, not the music. */
+    tick() {
+      tone(980, 940, 0.04, 'square', 0.025);
+    },
     success() {
       tone(523, 523, 0.15, 'sine', 0.1);
       tone(659, 659, 0.15, 'sine', 0.1, 0.13);

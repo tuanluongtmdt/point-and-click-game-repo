@@ -40,7 +40,7 @@ export function stageShot(name, state) {
   state.hovered = 'lamp';
   state.dialogue = {
     speaker: 'Keeper Marlow',
-    text: 'The door stands open. The great lamp waits — oil first, then a clean lens.',
+    text: 'The door stands open. The great lamp waits — oil first, then the wick, then a clean lens.',
   };
   if (name === 'end') {
     state.lampOiled = true;
@@ -54,7 +54,8 @@ export function stageShot(name, state) {
     state.timeLeft = 96;
     state.elapsed = DAWN_SECONDS - 96;
     state.clicks = 14;
-    state.score = 1000 + 96 * 5;
+    state.score = 1000 + 96 * 5 + 150;
+    state.scoreBreakdown = { timeBonus: 96 * 5, hintBonus: 150 };
     state.dialogue = {
       speaker: 'Keeper Marlow',
       text: 'The light catches — and holds. Dawn will find the ships safe.',

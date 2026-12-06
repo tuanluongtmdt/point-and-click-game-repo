@@ -12,6 +12,7 @@ const KEEPER_LINES = [
 
 const GULL_FIRST = 'The gull cocks its head. "Kraa." It has watched this room longer than I have.';
 const GULL_HINT_OIL = 'The gull pecks toward the oil cabinet, then at the lamp-room door. Clever bird.';
+const GULL_HINT_SHEARS = 'The gull mimes snipping with its beak, then glances at the cabinet. Something in there still waits.';
 const GULL_HINT_KEY = 'The gull hops to the desk and back, twice. It knows where the key sleeps.';
 const GULL_LATER = 'The gull watches the horizon. It can hear the ships, even if I cannot.';
 
@@ -36,14 +37,19 @@ export function createGameState(random) {
     keyTaken: false,
     cabinetOpen: false,
     oilTaken: false,
+    shearsTaken: false,
     clothTaken: false,
     doorUnlocked: false,
     doorOpen: false,
     lampOiled: false,
+    wickTrimmed: false,
     lensPolished: false,
     lampLit: false,
     gullTalked: 0,
     keeperTalkCount: 0,
+    hintsUsed: 0,
+    lastTickSecond: null,
+    scoreBreakdown: null,
     won: false,
     lost: false,
     dialogue: { speaker: 'Keeper Marlow', text: 'The lamp is dark, and dawn is coming. Find what the room is hiding.' },
@@ -96,9 +102,10 @@ export function visibleHotspots(state) {
 export function verbFor(state, spot) {
   if (state.selected === 'key' && spot.id === 'door' && !state.doorUnlocked) return 'Unlock';
   if (state.selected === 'oil' && spot.id === 'lamp') return 'Pour oil';
+  if (state.selected === 'shears' && spot.id === 'lamp') return state.wickTrimmed ? 'Look' : 'Trim wick';
   if (state.selected === 'cloth' && spot.id === 'lamp') return 'Polish lens';
   if (spot.id === 'drawer') return state.drawerOpen ? (state.keyTaken ? 'Look' : 'Take key') : 'Open';
-  if (spot.id === 'cabinet') return state.cabinetOpen ? (state.oilTaken ? 'Look' : 'Take oil') : 'Open';
+  if (spot.id === 'cabinet') return state.cabinetOpen ? (state.oilTaken ? (state.shearsTaken ? 'Look' : 'Take shears') : 'Take oil') : 'Open';
   if (spot.id === 'hook') return state.clothTaken ? 'Look' : 'Take cloth';
   if (spot.id === 'door') return state.doorOpen ? 'Look' : state.doorUnlocked ? 'Open' : 'Locked';
   if (spot.id === 'lamp') return state.lampOiled && state.lensPolished ? 'Light the lamp' : 'Look';
@@ -143,9 +150,12 @@ function doAction(state, id, audio) {
     } else if (!state.oilTaken) {
       state.oilTaken = true;
       takeItem(state, 'oil', audio);
+    } else if (!state.shearsTaken) {
+      state.shearsTaken = true;
+      takeItem(state, 'shears', audio);
     } else {
       audio.talk();
-      say(state, 'Keeper Marlow', 'Only rags and wick-trimming shears now.');
+      say(state, 'Keeper Marlow', 'Only rags now. The oil is in the lamp and the shears are in my pocket.');
     }
     return;
   }
@@ -198,9 +208,20 @@ function doAction(state, id, audio) {
       say(state, 'Keeper Marlow', 'The cloth sweeps the lens clear. Moonlight comes back off the glass like a mirror.');
       return;
     }
+    if (state.selected === 'shears' && !state.wickTrimmed) {
+      state.wickTrimmed = true;
+      audio.pickup();
+      say(state, 'Keeper Marlow', 'Snip, snip — the wick is trimmed square. Now she will burn clean, not smoke.');
+      return;
+    }
     if (state.selected === 'oil' && state.lampOiled) {
       audio.talk();
       say(state, 'Keeper Marlow', 'The reservoir is full already. No sense in spilling good oil.');
+      return;
+    }
+    if (state.selected === 'shears' && state.wickTrimmed) {
+      audio.talk();
+      say(state, 'Keeper Marlow', 'The wick is trimmed already, square as a sailor’s knot.');
       return;
     }
     if (state.selected === 'cloth' && state.lensPolished) {
@@ -210,12 +231,17 @@ function doAction(state, id, audio) {
     }
     if (state.selected) {
       audio.fail();
-      say(state, 'Keeper Marlow', `The ${ITEMS[state.selected].name} is no use on the lamp. Oil and a clean lens, that is what she wants.`);
+      say(state, 'Keeper Marlow', `The ${ITEMS[state.selected].name} is no use on the lamp. Oil, a trimmed wick and a clean lens, that is what she wants.`);
       return;
     }
     if (!state.lampOiled) {
       audio.fail();
       say(state, 'Keeper Marlow', 'The wick is dry as old rope. She needs oil before she will burn.');
+      return;
+    }
+    if (!state.wickTrimmed) {
+      audio.fail();
+      say(state, 'Keeper Marlow', 'The wick is black and ragged. Light her like this and she would smoke, not shine. The shears, perhaps?');
       return;
     }
     if (!state.lensPolished) {
@@ -226,7 +252,12 @@ function doAction(state, id, audio) {
     state.lampLit = true;
     state.won = true;
     state.screen = 'win';
-    state.score = 1000 + Math.max(0, Math.round(state.timeLeft)) * 5;
+    // Scoring: 1000 for the light, 5 a second of night left, and the hint
+    // ledger — no hints at all earns +150, each hint asked for costs 50.
+    const timeBonus = Math.max(0, Math.round(state.timeLeft)) * 5;
+    const hintBonus = state.hintsUsed === 0 ? 150 : -50 * state.hintsUsed;
+    state.score = Math.max(0, 1000 + timeBonus + hintBonus);
+    state.scoreBreakdown = { timeBonus, hintBonus };
     audio.success();
     say(state, 'Keeper Marlow', 'The light catches — and holds. Dawn will find the ships safe.');
     return;
@@ -237,6 +268,7 @@ function doAction(state, id, audio) {
     if (state.gullTalked === 1) say(state, 'The Gull', GULL_FIRST);
     else if (!state.keyTaken) say(state, 'The Gull', GULL_HINT_KEY);
     else if (!state.oilTaken) say(state, 'The Gull', GULL_HINT_OIL);
+    else if (!state.shearsTaken) say(state, 'The Gull', GULL_HINT_SHEARS);
     else say(state, 'The Gull', GULL_LATER);
     return;
   }
@@ -260,6 +292,14 @@ export function updateGame(state, dt, audio) {
     say(state, 'Keeper Marlow', 'Dawn broke, and the light never answered. The ships sailed blind.');
     return;
   }
+  // The last minute ticks: one quiet knock a second, so the pressure is heard.
+  if (state.timeLeft <= 60) {
+    const whole = Math.ceil(state.timeLeft);
+    if (state.lastTickSecond !== whole) {
+      state.lastTickSecond = whole;
+      audio.tick();
+    }
+  }
   if (state.walking) {
     const distance = state.keeperTarget - state.keeperX;
     const step = KEEPER.speed * dt;
@@ -275,14 +315,16 @@ export function updateGame(state, dt, audio) {
   }
 }
 
-/** A hint for the H key: the next thing the room is waiting for. */
+/** A hint for the H key — and the objective line: the next thing the room is waiting for. */
 export function hintFor(state) {
   if (!state.keyTaken) return 'Something brass glints in the desk drawer.';
   if (!state.oilTaken) return 'The oil cabinet on the wall smells of lamp oil.';
+  if (!state.shearsTaken) return 'The cabinet still holds the wick-trimming shears.';
   if (!state.clothTaken) return 'A lens cloth hangs on the hook by the window.';
   if (!state.doorUnlocked) return 'The brass key fits the lamp-room door.';
   if (!state.doorOpen) return 'Open the lamp-room door and look at the great lamp.';
   if (!state.lampOiled) return 'Pour the oil can into the great lamp.';
+  if (!state.wickTrimmed) return 'Trim the sooty wick with the wick shears.';
   if (!state.lensPolished) return 'Polish the lens with the lens cloth.';
   return 'Light the great lamp — the ships are waiting.';
 }

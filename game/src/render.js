@@ -2,7 +2,7 @@
 // playfield is scaled to fit the window and centred. Every picture in the game is
 // painted here with canvas shapes — no image files, no copied art.
 import { DAWN_SECONDS, DIALOGUE, FIELD, FONT, INVENTORY, ITEMS, KEEPER, PALETTE, UI_FONT } from './config.js';
-import { hotspotRect, verbFor, visibleHotspots } from './state.js';
+import { hotspotRect, hintFor, verbFor, visibleHotspots } from './state.js';
 
 export const SCREEN_TITLE = 'title';
 export const SCREEN_PLAY = 'play';
@@ -231,6 +231,21 @@ export function createRenderer(canvas) {
         ctx.closePath();
         ctx.fill();
       }
+      // The wick shears wait behind the oil can until the oil is taken.
+      if (state.oilTaken && !state.shearsTaken) {
+        ctx.strokeStyle = PALETTE.brassBright;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(520, 330);
+        ctx.lineTo(580, 372);
+        ctx.moveTo(580, 330);
+        ctx.lineTo(520, 372);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(516, 326, 7, 0, Math.PI * 2);
+        ctx.arc(584, 326, 7, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.fillStyle = PALETTE.wood;
       ctx.fillRect(470, 196, 20, 210);
     } else {
@@ -369,6 +384,16 @@ export function createRenderer(canvas) {
     ctx.lineTo(x + 60, y + 150);
     ctx.closePath();
     ctx.fill();
+    // The wick, between burner and lens: a blackened ragged stub until trimmed.
+    ctx.fillStyle = state.wickTrimmed ? '#e8dcc0' : '#14100c';
+    if (lit) ctx.fillStyle = '#fff3c4';
+    ctx.fillRect(x + 64, y + 138, 10, 14);
+    if (!state.wickTrimmed && !lit) {
+      ctx.fillStyle = 'rgba(20, 16, 12, 0.8)';
+      ctx.beginPath();
+      ctx.arc(x + 69, y + 136, 7, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.fillStyle = lit ? '#fff3c4' : state.lensPolished ? '#bfe6f2' : '#6f7f7a';
     ctx.beginPath();
     ctx.arc(x + 69, y + 118, 34, 0, Math.PI * 2);
@@ -524,6 +549,19 @@ export function createRenderer(canvas) {
       ctx.fill();
       ctx.fillStyle = PALETTE.brassBright;
       ctx.fillRect(-size * 0.3, -size * 0.2, size * 0.6, size * 0.08);
+    } else if (id === 'shears') {
+      ctx.strokeStyle = PALETTE.brassBright;
+      ctx.lineWidth = size * 0.1;
+      ctx.beginPath();
+      ctx.moveTo(-size * 0.3, -size * 0.3);
+      ctx.lineTo(size * 0.3, size * 0.3);
+      ctx.moveTo(size * 0.3, -size * 0.3);
+      ctx.lineTo(-size * 0.3, size * 0.3);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(-size * 0.36, -size * 0.36, size * 0.1, 0, Math.PI * 2);
+      ctx.arc(size * 0.36, -size * 0.36, size * 0.1, 0, Math.PI * 2);
+      ctx.stroke();
     } else if (id === 'cloth') {
       ctx.fillStyle = '#cfd8dc';
       ctx.beginPath();
@@ -573,7 +611,7 @@ export function createRenderer(canvas) {
     }
     const selected = state.selected ? ITEMS[state.selected] : null;
     text(
-      selected ? `${selected.name} — ${selected.hint}` : 'Click a hotspot to explore. Select an item, then click where to use it. H for a hint.',
+      selected ? `${selected.name} — ${selected.hint}` : 'Click a hotspot to explore. Select an item, then click where to use it. H for a hint (−50 pts).',
       slotX0 + INVENTORY.slots * (INVENTORY.slot + INVENTORY.gap) + 8,
       INVENTORY.y + 40,
       15,
@@ -583,7 +621,7 @@ export function createRenderer(canvas) {
     );
   }
 
-  function drawHud(state) {
+  function drawHud(state, screen) {
     const minutes = Math.floor(state.timeLeft / 60);
     const seconds = Math.floor(state.timeLeft % 60);
     const label = `Dawn in ${minutes}:${String(seconds).padStart(2, '0')}`;
@@ -592,6 +630,10 @@ export function createRenderer(canvas) {
     if (state.timeLeft < 60) {
       ctx.fillStyle = PALETTE.danger;
       ctx.fillRect(FIELD.width - 24 - ctx.measureText(label).width - 16, 18, 8, 8);
+    }
+    // The objective line: what the room is waiting for next, always in sight.
+    if (screen === SCREEN_PLAY || screen === SCREEN_PAUSED) {
+      text(`Objective: ${hintFor(state)}`, 24, 58, 15, PALETTE.muted, 'left', UI_FONT);
     }
   }
 
@@ -627,7 +669,7 @@ export function createRenderer(canvas) {
     drawDoor(state, now);
     drawKeeper(state, now);
     drawGlints(state, now);
-    drawHud(state);
+    drawHud(state, screen);
     drawDialogue(state);
     drawInventory(state);
     drawHotspotHover(state, mouse);
@@ -643,15 +685,20 @@ export function createRenderer(canvas) {
         'Click or press Space to begin',
       );
     } else if (screen === SCREEN_WIN) {
-      drawPanel(
-        'The Light Is Lit',
-        [
-          `The beam sweeps the black sea, steady and true. Dawn finds the ships safe.`,
-          `Score ${state.score} — ${state.clicks} clicks, ${Math.round(DAWN_SECONDS - state.timeLeft)} seconds of night spent.`,
-          `Best ${Math.max(best, state.score)}`,
-        ],
-        'Press R to play again',
-      );
+      const bd = state.scoreBreakdown;
+      const winLines = [
+        `The beam sweeps the black sea, steady and true. Dawn finds the ships safe.`,
+        `Score ${state.score} — ${state.clicks} clicks, ${Math.round(DAWN_SECONDS - state.timeLeft)} seconds of night spent.`,
+      ];
+      if (bd) {
+        winLines.push(
+          bd.hintBonus >= 0
+            ? `Time +${bd.timeBonus} · no hints asked: +${bd.hintBonus}.`
+            : `Time +${bd.timeBonus} · hints ${bd.hintBonus}.`,
+        );
+      }
+      winLines.push(`Best ${Math.max(best, state.score)}`);
+      drawPanel('The Light Is Lit', winLines, 'Press R to play again');
     } else if (screen === SCREEN_LOSE) {
       drawPanel(
         'Dawn Broke in Darkness',
